@@ -1,4 +1,4 @@
-name: Create Anime Language Remux Release
+name: Create Tdarr Anime Language Remux Release
 
 on:
   push:
@@ -20,11 +20,11 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           cp TdarrAnimeLanguageRemuxFlowDrafting.txt \
-            "TdarrAnimeLanguageRemuxFlow-${VERSION}.txt"
+            "./releases/TdarrAnimeLanguageRemuxFlow-${VERSION}.txt"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: "Tdarr Anime Language Remux Flow ${{ github.ref_name }}"
-          files: TdarrAnimeLanguageRemuxFlow-*.txt
+          files: ./releases/TdarrAnimeLanguageRemuxFlow-*.txt
           generate_release_notes: true

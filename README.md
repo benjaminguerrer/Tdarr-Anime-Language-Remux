@@ -1,6 +1,14 @@
 # TDARR ANIME LANGUAGE REMUX FLOW
-We all know anime releases are not really standarized in their .mkv track construction. This Tdarr flows assumes a traditional anime watcher from the west's main watching experience: watching subs not dubs. The Tdarr flow auto tags as default the audio track with the most likely original language, in hierarchichal order (Japanese > Chinese > Korean), and unsets default from all other audio tracks. Then, for the subtitles can of worms I opted for setting as default sub track the first english track that does NOT include any form of Signs/Songs verbiage in their track name, and setting the Signs/Songs track, if there is one, as "Forced".
+We all know anime releases are not really standarized in their .mkv track construction. This Tdarr flows assumes a traditional anime watcher from the west's main watching experience: watching subs, not dubs. The goal is to achieve the best way to do that without practically touching the original file to maintain it's integrity.
 
-I used AI extensively in the making of this, as I am not a coder, but could not find any other tool online for automating the fixes I needed.
+The Tdarr flow auto tags as default the audio track with the most likely original language, in hierarchichal order (Japanese > Chinese > Korean), and unsets default from all other audio tracks. Then, for the subtitles can of worms I opted for setting as default sub track the first english track that does NOT include any form of Signs/Songs verbiage in their track name, and setting the Signs/Songs track, if there is one, as "Forced".
+
+It also has code to fix the fact that, for some reason when remuxing, ffmpeg interprets image attachments as video tracks. The two CLI's at the end are meant to extract the cover image and reattach it propperly as it was to the file, only in the case that there was a cover image in the first place, and that it got mislabeled during remuxing and was not originally counted as video track. That has been the most troublesome bug and it's still not perfect. If anyone has improvements, feel free to share them.
+
+I used AI extensively in the making of this, as I am not a coder, but could not find any other tool online for automating the fixes I desperately needed for my media library.
+
+## Installation
 
 Just copy the text and paste it into the import JSON option inside the Flow section in Tdarr.
+
+It has a couple of Require Review nodes before overwriting the original file, for safety, but feel free to remove them.

@@ -19,7 +19,7 @@ jobs:
       - name: Prepare release file
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          cp AnimeLanguageRemuxDrafting.txt \
+          cp TdarrAnimeLanguageRemuxFlowDrafting.txt \
             "TdarrAnimeLanguageRemuxFlow-${VERSION}.txt"
 
       - name: Create GitHub Release

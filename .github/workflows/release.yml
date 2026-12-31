@@ -20,7 +20,7 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           cp AnimeLanguageRemuxDrafting.txt \
-            "AnimeLanguageRemux-${VERSION}.txt"
+            "TdarrAnimeLanguageRemuxFlow-${VERSION}.txt"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

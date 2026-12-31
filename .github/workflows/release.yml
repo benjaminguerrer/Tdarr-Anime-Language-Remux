@@ -25,6 +25,6 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "Anime Language Remux ${{ github.ref_name }}"
-          files: AnimeLanguageRemux-*.txt
+          name: "Tdarr Anime Language Remux Flow ${{ github.ref_name }}"
+          files: TdarrAnimeLanguageRemuxFlow-*.txt
           generate_release_notes: true

@@ -1,0 +1,30 @@
+name: Create Anime Language Remux Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Prepare release file
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp AnimeLanguageRemuxDrafting.txt \
+            "AnimeLanguageRemux-${VERSION}.txt"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Anime Language Remux ${{ github.ref_name }}"
+          files: AnimeLanguageRemux-*.txt
+          generate_release_notes: true

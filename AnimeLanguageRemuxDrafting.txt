@@ -1,0 +1,340 @@
+{
+  "_id": "1rU3e53kS",
+  "name": "Anime Language Remux v1.3 checkpoint (duplicate)",
+  "description": "Anime Language Remux v1.3 checkpoint (duplicate)",
+  "tags": "",
+  "flowPlugins": [
+    {
+      "name": "Input File",
+      "sourceRepo": "Community",
+      "pluginName": "inputFile",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "3jbwH_mdg",
+      "position": {
+        "x": 1500,
+        "y": 408
+      }
+    },
+    {
+      "name": "Custom JS Function",
+      "sourceRepo": "Community",
+      "pluginName": "customFunction",
+      "version": "1.0.0",
+      "inputsDB": {
+        "code": "\nmodule.exports = function (args) {\n  const streams = args.inputFileObj?.ffProbeData?.streams || [];\n\n  function getLanguage(s) {\n    return String(\n      s.tags?.language ||\n      s.tags?.LANGUAGE ||\n      \"\"\n    ).toLowerCase().trim();\n  }\n\n  const isJapanese = l => /^(jpn|ja)([-_].*)?$/.test(l);\n  const isChinese = l => /^(chi|zho|zh|cmn|yue)([-_].*)?$/.test(l);\n  const isKorean = l => /^(kor|ko)([-_].*)?$/.test(l);\n  const isEnglish = l => /^(eng|en)([-_].*)?$/.test(l);\n\n  function hasFlag(s, flag) {\n    return Number(s.disposition?.[flag] || 0) === 1;\n  }\n\n  const audio = streams.filter(s => s.codec_type === \"audio\");\n  const subtitles = streams.filter(s => s.codec_type === \"subtitle\");\n\n  // AUDIO: Japanese > Chinese > Korean\n  const priorities = [isJapanese, isChinese, isKorean];\n\n  let selectedAudio = null;\n\n  for (const test of priorities) {\n    selectedAudio = audio.find(s => test(getLanguage(s)));\n    if (selectedAudio) break;\n  }\n\n  // SUBTITLE: First eligible English subtitle in stream order.\n  function getTitle(s) {\n    return [\n      s.tags?.title,\n      s.tags?.TITLE,\n      s.tags?.handler_name,\n      s.tags?.HANDLER_NAME\n    ]\n      .filter(Boolean)\n      .join(\" \");\n  }\n\n  function isSignsSongs(s) {\n    return /\\b(signs?|songs?)\\b/i.test(getTitle(s));\n  }\n\n  const selectedSubtitle = subtitles.find(s =>\n    isEnglish(getLanguage(s)) && !isSignsSongs(s)\n  );\n\n  // Determine which subtitle tracks must be forced.\n  const forcedTracks = subtitles.filter(isSignsSongs);\n\n  // CHECK AUDIO DEFAULTS\n  const audioCorrect = !selectedAudio || (\n    hasFlag(selectedAudio, \"default\") &&\n    audio.every(s =>\n      s === selectedAudio || !hasFlag(s, \"default\")\n    )\n  );\n\n  // CHECK SUBTITLE DEFAULTS AND FORCED FLAGS\n  let subtitleCorrect = true;\n\n  if (selectedSubtitle) {\n    subtitleCorrect =\n      hasFlag(selectedSubtitle, \"default\") &&\n      subtitles.every(s =>\n        s === selectedSubtitle || !hasFlag(s, \"default\")\n      ) &&\n      forcedTracks.every(s => hasFlag(s, \"forced\"));\n  } else {\n    // No eligible English subtitle:\n    // Signs/Songs tracks must still be forced and non-default.\n    subtitleCorrect = forcedTracks.every(s =>\n      hasFlag(s, \"forced\") && !hasFlag(s, \"default\")\n    );\n  }\n\n  // SKIP IF EVERYTHING IS ALREADY CORRECT\n  if (audioCorrect && subtitleCorrect) {\n    return {\n      outputFileObj: args.inputFileObj,\n      outputNumber: 1,\n      infoLog: \"All desired audio/subtitle dispositions already correct. Skipping.\",\n      variables: args.variables\n    };\n  }\n\n  const outputArgs = [];\n\n  // PRESERVE ALL DISPOSITION FLAGS ON NON-AUDIO/SUBTITLE STREAMS\n  // PRESERVE ALL DISPOSITION FLAGS ON NON-AUDIO/SUBTITLE STREAMS\n  const streamTypeCounters = {};\n\n  // FFmpeg uses short stream-type specifiers.\n  const ffmpegStreamTypes = {\n    video: \"v\",\n    attachment: \"t\",\n    data: \"d\"\n  };\n\n  streams.forEach(s => {\n    if (s.codec_type === \"audio\" || s.codec_type === \"subtitle\") {\n      return;\n    }\n\n    const type = ffmpegStreamTypes[s.codec_type];\n\n    // Skip stream types without a supported FFmpeg specifier.\n    if (!type) return;\n\n    const typeIndex = streamTypeCounters[type] || 0;\n    streamTypeCounters[type] = typeIndex + 1;\n\n    const flags = Object.entries(s.disposition || {})\n      .filter(([flag, enabled]) => Number(enabled) === 1)\n      .map(([flag]) => flag);\n\n    outputArgs.push(\n      `-disposition:${type}:${typeIndex} ${flags.length ? flags.join(\"+\") : \"0\"}`\n    );\n  });\n  // END OF PRESERVE\n\n  // UPDATE AUDIO DEFAULTS\n  // UPDATE AUDIO DEFAULTS\n  if (selectedAudio && !audioCorrect) {\n    audio.forEach((s, i) => {\n      const isDefaultTarget = s === selectedAudio;\n\n      outputArgs.push(\n        `-disposition:a:${i} ${isDefaultTarget ? \"+default\" : \"-default\"}`\n      );\n    });\n  }\n  // UPDATEAUDIODEFAULTS END\n\n  // UPDATE SUBTITLE DEFAULTS AND FORCED FLAGS\n  if (!subtitleCorrect) {\n    subtitles.forEach((s, i) => {\n      const isForcedTarget = isSignsSongs(s);\n      const isDefaultTarget = s === selectedSubtitle;\n\n      if (isForcedTarget) {\n        outputArgs.push(\n          `-disposition:s:${i} -default+forced`\n        );\n      } else if (selectedSubtitle && isDefaultTarget) {\n        outputArgs.push(\n          `-disposition:s:${i} +default`\n        );\n      } else if (selectedSubtitle || hasFlag(s, \"default\")) {\n        outputArgs.push(\n          `-disposition:s:${i} -default`\n        );\n      }\n    });\n  }\n\n  const variables = {\n    ...args.variables,\n    user: {\n      ...(args.variables?.user || {}),\n      trackDispositionArgs: outputArgs.join(\" \")\n    }\n  };\n\n  return {\n    outputFileObj: args.inputFileObj,\n    outputNumber: 2,\n    infoLog: [\n      selectedAudio\n        ? `Preferred audio: ${getLanguage(selectedAudio)}`\n        : \"No eligible audio\",\n      selectedSubtitle\n        ? `Default subtitle: ${getTitle(selectedSubtitle) || \"English\"}`\n        : \"No eligible English subtitle\",\n      `Signs/Songs tracks marked forced: ${forcedTracks.length}`\n    ].join(\" | \"),\n    variables: variables\n  };\n};"
+      },
+      "fpEnabled": true,
+      "id": "9zihq0l80",
+      "position": {
+        "x": 1476,
+        "y": 504
+      }
+    },
+    {
+      "name": "Begin Command",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandStart",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "J7DlZMkiE",
+      "position": {
+        "x": 1476,
+        "y": 564
+      }
+    },
+    {
+      "name": "Custom Arguments",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandCustomArguments",
+      "version": "1.0.0",
+      "inputsDB": {
+        "outputArguments": "{{{args.variables.user.trackDispositionArgs}}}"
+      },
+      "fpEnabled": true,
+      "id": "rEwox6Tai",
+      "position": {
+        "x": 1476,
+        "y": 624
+      }
+    },
+    {
+      "name": "Execute",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandExecute",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "R2hBDtcni",
+      "position": {
+        "x": 1476,
+        "y": 672
+      }
+    },
+    {
+      "name": "Check Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedCheck",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "6UbVf3O91",
+      "position": {
+        "x": 1500,
+        "y": 456
+      }
+    },
+    {
+      "name": "Run CLI",
+      "sourceRepo": "Community",
+      "pluginName": "runCli",
+      "version": "1.0.0",
+      "inputsDB": {
+        "userCli": "ffmpeg",
+        "userOutputFilePath": "{{{args.variables.user.coverOriginalFilename}}}",
+        "cliArguments": "-hide_banner -y -i \"{{{args.inputFileObj._id}}}\" -map \"0:{{{args.variables.user.coverStreamIndex}}}\" -c:v copy -frames:v 1 \"${outputFilePath}\"",
+        "outputFileBecomesWorkingFile": "false",
+        "doesCommandCreateOutputFile": "true"
+      },
+      "fpEnabled": true,
+      "id": "zUsEKAwuC",
+      "position": {
+        "x": 1524,
+        "y": 852
+      }
+    },
+    {
+      "name": "Custom JS Function",
+      "sourceRepo": "Community",
+      "pluginName": "customFunction",
+      "version": "1.0.0",
+      "inputsDB": {
+        "code": "module.exports = async (args) => {\n  const streams = args.inputFileObj?.ffProbeData?.streams || [];\n\n  // Find an MJPEG video stream identified as a JPEG attachment.\n  const candidates = streams.filter((s) => {\n    const filename =\n      s.tags?.filename ??\n      s.tags?.FILENAME ??\n      \"\";\n\n    return (\n      s.codec_type === \"video\" &&\n      s.codec_name === \"mjpeg\" &&\n      /\\.jpe?g$/i.test(filename)\n    );\n  });\n\n  // Only proceed if exactly one cover stream was identified.\n  if (candidates.length !== 1) {\n    return {\n      outputFileObj: args.inputFileObj,\n      outputNumber: 1,\n      infoLog:\n        candidates.length === 0\n          ? \"No misplaced cover.jpg video stream found. Skipping cover repair.\"\n          : \"Multiple cover.jpg streams found. Skipping to avoid extracting the wrong stream.\",\n      variables: args.variables,\n    };\n  }\n\n  const coverIndex = candidates[0].index;\n\n  const coverOriginalFilename =\n  candidates[0].tags?.filename ??\n  candidates[0].tags?.FILENAME;\n\n  const attachmentCount = streams.filter(\n    (s) => s.codec_type === \"attachment\"\n  ).length;\n\n  const variables = {\n    ...args.variables,\n    user: {\n      ...(args.variables?.user || {}),\n      coverStreamIndex: String(coverIndex),\n      coverOriginalFilename,\n      coverAttachmentOrdinal: String(attachmentCount),\n    },\n  };\n\n  return {\n    outputFileObj: args.inputFileObj,\n    outputNumber: 2,\n    infoLog: `Found misplaced cover.jpg at global stream index ${coverIndex}.`,\n    variables,\n  };\n};"
+      },
+      "fpEnabled": true,
+      "id": "PPl8UCtDY",
+      "position": {
+        "x": 1476,
+        "y": 720
+      }
+    },
+    {
+      "name": "Run CLI",
+      "sourceRepo": "Community",
+      "pluginName": "runCli",
+      "version": "1.0.0",
+      "inputsDB": {
+        "userOutputFilePath": "${cacheDir}/${fileName}-cover-fixed.{{{args.inputFileObj.container}}}",
+        "cliArguments": "-hide_banner -y -i \"{{{args.inputFileObj._id}}}\" -map 0 -map \"-0:{{{args.variables.user.coverStreamIndex}}}\" -map_metadata 0 -map_chapters 0 -c copy -attach \"{{{args.variables.user.coverOriginalFilename}}}\" -metadata:s:t:{{{args.variables.user.coverAttachmentOrdinal}}} mimetype=image/jpeg \"${outputFilePath}\"",
+        "userCli": "ffmpeg"
+      },
+      "fpEnabled": true,
+      "id": "ezPNpp6NS",
+      "position": {
+        "x": 1524,
+        "y": 888
+      }
+    },
+    {
+      "name": "Replace Original File",
+      "sourceRepo": "Community",
+      "pluginName": "replaceOriginalFile",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "Bjg4LbRUu",
+      "position": {
+        "x": 1524,
+        "y": 960
+      }
+    },
+    {
+      "name": "Replace Original File",
+      "sourceRepo": "Community",
+      "pluginName": "replaceOriginalFile",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "FG3urI7EP",
+      "position": {
+        "x": 1344,
+        "y": 888
+      }
+    },
+    {
+      "name": "Add To Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedAdd",
+      "version": "1.0.0",
+      "inputsDB": {
+        "checkType": "fileHash",
+        "fileToAdd": "workingFile"
+      },
+      "fpEnabled": true,
+      "id": "Z52HZgylJ",
+      "position": {
+        "x": 1524,
+        "y": 996
+      }
+    },
+    {
+      "name": "Add To Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedAdd",
+      "version": "1.0.0",
+      "inputsDB": {
+        "checkType": "fileHash",
+        "fileToAdd": "workingFile"
+      },
+      "fpEnabled": true,
+      "id": "NpSJJtQsq",
+      "position": {
+        "x": 1344,
+        "y": 924
+      }
+    },
+    {
+      "name": "Add To Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedAdd",
+      "version": "1.0.0",
+      "inputsDB": {
+        "checkType": "fileHash",
+        "fileToAdd": "workingFile"
+      },
+      "fpEnabled": true,
+      "id": "9URQbJCx3",
+      "position": {
+        "x": 1272,
+        "y": 576
+      }
+    },
+    {
+      "name": "Require Review",
+      "sourceRepo": "Community",
+      "pluginName": "requireReview",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "xWMTbdIjy",
+      "position": {
+        "x": 1524,
+        "y": 924
+      }
+    },
+    {
+      "name": "Require Review",
+      "sourceRepo": "Community",
+      "pluginName": "requireReview",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "DJU6G3KYw",
+      "position": {
+        "x": 1344,
+        "y": 852
+      }
+    }
+  ],
+  "flowEdges": [
+    {
+      "source": "rEwox6Tai",
+      "sourceHandle": "1",
+      "target": "R2hBDtcni",
+      "targetHandle": null,
+      "id": "FJQUy3rE3"
+    },
+    {
+      "source": "J7DlZMkiE",
+      "sourceHandle": "1",
+      "target": "rEwox6Tai",
+      "targetHandle": null,
+      "id": "-v7p0dE3k"
+    },
+    {
+      "source": "9zihq0l80",
+      "sourceHandle": "2",
+      "target": "J7DlZMkiE",
+      "targetHandle": null,
+      "id": "C35EcQOix"
+    },
+    {
+      "source": "3jbwH_mdg",
+      "sourceHandle": "1",
+      "target": "6UbVf3O91",
+      "targetHandle": null,
+      "id": "nEUnlx2hm"
+    },
+    {
+      "source": "6UbVf3O91",
+      "sourceHandle": "1",
+      "target": "9zihq0l80",
+      "targetHandle": null,
+      "id": "BR49VeINu"
+    },
+    {
+      "source": "PPl8UCtDY",
+      "sourceHandle": "2",
+      "target": "zUsEKAwuC",
+      "targetHandle": null,
+      "id": "pn37oBHV-"
+    },
+    {
+      "source": "R2hBDtcni",
+      "sourceHandle": "1",
+      "target": "PPl8UCtDY",
+      "targetHandle": null,
+      "id": "Yq5nDdOUD"
+    },
+    {
+      "source": "zUsEKAwuC",
+      "sourceHandle": "1",
+      "target": "ezPNpp6NS",
+      "targetHandle": null,
+      "id": "4p2wsEcxG"
+    },
+    {
+      "source": "FG3urI7EP",
+      "sourceHandle": "1",
+      "target": "NpSJJtQsq",
+      "targetHandle": null,
+      "id": "nwsfvq9db"
+    },
+    {
+      "source": "Bjg4LbRUu",
+      "sourceHandle": "1",
+      "target": "Z52HZgylJ",
+      "targetHandle": null,
+      "id": "ZBxy35A4n"
+    },
+    {
+      "source": "9zihq0l80",
+      "sourceHandle": "1",
+      "target": "9URQbJCx3",
+      "targetHandle": null,
+      "id": "o3BCBCN8r"
+    },
+    {
+      "source": "ezPNpp6NS",
+      "sourceHandle": "1",
+      "target": "xWMTbdIjy",
+      "targetHandle": null,
+      "id": "OR18UQEZC"
+    },
+    {
+      "source": "xWMTbdIjy",
+      "sourceHandle": "1",
+      "target": "Bjg4LbRUu",
+      "targetHandle": null,
+      "id": "CZ5nASolK"
+    },
+    {
+      "source": "DJU6G3KYw",
+      "sourceHandle": "1",
+      "target": "FG3urI7EP",
+      "targetHandle": null,
+      "id": "4GTpwvLo3"
+    },
+    {
+      "source": "PPl8UCtDY",
+      "sourceHandle": "1",
+      "target": "DJU6G3KYw",
+      "targetHandle": null,
+      "id": "dWzVFiGwi"
+    }
+  ]
+}

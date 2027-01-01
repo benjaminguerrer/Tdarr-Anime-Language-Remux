@@ -16,6 +16,10 @@ Added a Fast version, that relies only on the  filename to check and write to Sk
 
 The Fast version  is exponentially faster, but could end up requeueing files if you constantly manage renames or reorganize your library often. Still, fast takes on average 3 minutes per file, while best can get up to 20-40 minutes if the node gets too saturated with multiple files hashing, but it's more precise handling files.
 
+Now your bottleneck is your disk R/W speeds.
+
+In the works: a Turbo version that works directly over your original media files without a cached buffer. Extremely fast but could be dangerous in case something goes wrong. Use at your own risk.
+
 ## Installation
 
 Just open the .txt file with Notepad, or similar word processors, and copy the text and paste it into the import JSON option inside the Flow section in Tdarr.

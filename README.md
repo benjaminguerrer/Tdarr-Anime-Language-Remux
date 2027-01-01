@@ -15,7 +15,7 @@ Turbo version added. It works directly over your original media files without a 
 ## New in v2.1
 Better Sign/Song/Forced parsing logic.
 
-Added a Fast version, that relies only on the  filename to check and write to SkipList; the Best version behaves as it did previously, by basing checks and writes to SkipList on file hash. 
+Added a Fast version, that has the same logic but relies only on the filename to check and write to SkipList; the Best version behaves as it did previously, by basing checks and writes to SkipList on file hash. 
 
 The Fast version  is exponentially faster, but could end up requeueing files if you constantly manage renames or reorganize your library often. Still, fast takes on average 3 minutes per file, while best can get up to 20-40 minutes if the node gets too saturated with multiple files hashing, but it's more precise handling files.
 

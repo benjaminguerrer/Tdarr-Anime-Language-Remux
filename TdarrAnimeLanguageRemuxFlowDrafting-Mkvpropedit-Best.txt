@@ -1,7 +1,7 @@
 {
   "_id": "",
-  "name": "Tdarr Anime Language Remux MkvPropEdit v2.1",
-  "description": "Tdarr Anime Language Remux MkvPropEdit v2.1",
+  "name": "Tdarr Anime Language Remux MkvPropEdit v2.2",
+  "description": "Tdarr Anime Language Remux MkvPropEdit v2.2",
   "tags": "",
   "flowPlugins": [
     {

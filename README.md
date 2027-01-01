@@ -9,6 +9,9 @@ The OldMethod is quirky because it has to work around an ffmpeg bug that, for so
 
 I used AI extensively in the making of this, as I am not a coder, but could not find any other tool online for automating the fixes I desperately needed for my media library.
 
+## New in v2.2
+Turbo version added. It works directly over your original media files without a cached buffer. Extremely fast (processing time sub 30secs per file no matter the size, since it's just metadata editing) but could be dangerous in case something goes wrong. Doubt there'll be any big error, and whatever may happen could be reverted exactly to the previous state, since it's just editing the track's tag, but still, use at your own risk. 
+
 ## New in v2.1
 Better Sign/Song/Forced parsing logic.
 
@@ -17,8 +20,6 @@ Added a Fast version, that relies only on the  filename to check and write to Sk
 The Fast version  is exponentially faster, but could end up requeueing files if you constantly manage renames or reorganize your library often. Still, fast takes on average 3 minutes per file, while best can get up to 20-40 minutes if the node gets too saturated with multiple files hashing, but it's more precise handling files.
 
 Now your bottleneck is your disk R/W speeds.
-
-In the works: a Turbo version that works directly over your original media files without a cached buffer. Extremely fast but could be dangerous in case something goes wrong. Use at your own risk.
 
 ## Installation
 

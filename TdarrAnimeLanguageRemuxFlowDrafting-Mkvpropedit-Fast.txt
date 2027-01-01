@@ -1,0 +1,194 @@
+{
+  "_id": "",
+  "name": "Tdarr Anime Language Remux MkvPropEdit v2.1 (Fast)",
+  "description": "Tdarr Anime Language Remux MkvPropEdit v2.1 (Fast)",
+  "tags": "",
+  "flowPlugins": [
+    {
+      "name": "Input File",
+      "sourceRepo": "Community",
+      "pluginName": "inputFile",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "3jbwH_mdg",
+      "position": {
+        "x": 1500,
+        "y": 408
+      }
+    },
+    {
+      "name": "Custom JS Function",
+      "sourceRepo": "Community",
+      "pluginName": "customFunction",
+      "version": "1.0.0",
+      "inputsDB": {
+        "code": "\nmodule.exports = function (args) {\n  const streams = args.inputFileObj?.ffProbeData?.streams || [];\n\n  // MKVPROPEDIT ONLY SUPPORTS MATROSKA FILES.\n  const container = String(args.inputFileObj?.container || \"\").toLowerCase();\n\n  if (container && container !== \"mkv\") {\n    return {\n      outputFileObj: args.inputFileObj,\n      outputNumber: 1,\n      infoLog: `Unsupported container: ${container}. MKVPropEdit requires MKV.`,\n      variables: args.variables\n    };\n  }\n\n  function getLanguage(s) {\n    return String(\n      s.tags?.language ||\n      s.tags?.LANGUAGE ||\n      \"\"\n    ).toLowerCase().trim();\n  }\n\n  const isJapanese = l => /^(jpn|ja)([-_].*)?$/.test(l);\n  const isChinese = l => /^(chi|zho|zh|cmn|yue)([-_].*)?$/.test(l);\n  const isKorean = l => /^(kor|ko)([-_].*)?$/.test(l);\n  const isEnglish = l => /^(eng|en)([-_].*)?$/.test(l);\n\n  function hasFlag(s, flag) {\n    return Number(s.disposition?.[flag] || 0) === 1;\n  }\n\n  const audio = streams.filter(s => s.codec_type === \"audio\");\n  const subtitles = streams.filter(s => s.codec_type === \"subtitle\");\n\n  // AUDIO: Japanese > Chinese > Korean\n  const priorities = [isJapanese, isChinese, isKorean];\n\n  let selectedAudio = null;\n\n  for (const test of priorities) {\n    selectedAudio = audio.find(s => test(getLanguage(s)));\n    if (selectedAudio) break;\n  }\n\n  // SUBTITLE: First eligible English subtitle in stream order.\n  function getTitle(s) {\n    return [\n      s.tags?.title,\n      s.tags?.TITLE,\n      s.tags?.handler_name,\n      s.tags?.HANDLER_NAME\n    ]\n      .filter(Boolean)\n      .join(\" \");\n  }\n\n  const isSignsSongs = (s) => {\n    const title = getTitle(s)\n      .toLowerCase()\n      .replace(/[_-]+/g, \" \")\n      .replace(/[\\[\\](){}]/g, \" \")\n      .replace(/\\s+/g, \" \")\n      .trim();\n\n    return (\n      /\\bsigns?\\b/.test(title) ||\n      /\\bsongs?\\b/.test(title) ||\n      /\\bs\\s*(?:&|\\/|\\+|and)\\s*s\\b/.test(title) ||\n      /\\blyrics?\\b/.test(title) ||\n      /\\bkaraoke\\b/.test(title) ||\n      /\\bop\\s*\\/\\s*ed\\b/.test(title) ||\n      /\\btypeset(?:ting)?\\b/.test(title) ||\n      /\\bnon[\\s-]?dialogue\\b/.test(title) ||\n      /\\boverlay\\b/.test(title) ||\n      /\\btl notes?\\b/.test(title) ||\n      /\\bforced\\b/.test(title)\n    );\n  };\n\n  const isEnglishSignsSongs = (s) =>\n    isEnglish(getLanguage(s)) && isSignsSongs(s);\n\n  const selectedSubtitle = subtitles.find(s =>\n    isEnglish(getLanguage(s)) && !isSignsSongs(s)\n  );\n\n  // Determine which subtitle tracks must be forced.\n  const forcedTracks = subtitles.filter(isEnglishSignsSongs);\n\n  // CHECK AUDIO DEFAULTS\n  const audioCorrect = !selectedAudio || (\n    hasFlag(selectedAudio, \"default\") &&\n    audio.every(s =>\n      s === selectedAudio || !hasFlag(s, \"default\")\n    )\n  );\n\n  // CHECK SUBTITLE DEFAULTS AND FORCED FLAGS\n  let subtitleCorrect = true;\n\n  if (selectedSubtitle) {\n    subtitleCorrect =\n      hasFlag(selectedSubtitle, \"default\") &&\n      subtitles.every(s =>\n        s === selectedSubtitle || !hasFlag(s, \"default\")\n      ) &&\n      forcedTracks.every(s => hasFlag(s, \"forced\"));\n  } else {\n    // No eligible English subtitle:\n    // Signs/Songs tracks must still be forced and non-default.\n    subtitleCorrect = forcedTracks.every(s =>\n      hasFlag(s, \"forced\") && !hasFlag(s, \"default\")\n    );\n  }\n\n  // SKIP IF EVERYTHING IS ALREADY CORRECT\n  if (audioCorrect && subtitleCorrect) {\n    return {\n      outputFileObj: args.inputFileObj,\n      outputNumber: 1,\n      infoLog: \"All desired audio/subtitle dispositions already correct. Skipping.\",\n      variables: args.variables\n    };\n  }\n\n  const outputArgs = [];\n\n  // UPDATE AUDIO DEFAULTS\n  // MKVPROPEDIT AUDIO TRACK NUMBERING STARTS AT 1.\n  if (selectedAudio && !audioCorrect) {\n    audio.forEach((s, i) => {\n      const isDefaultTarget = s === selectedAudio;\n\n      outputArgs.push(\n        `--edit track:a${i + 1} --set flag-default=${isDefaultTarget ? 1 : 0}`\n      );\n    });\n  }\n\n  // UPDATE SUBTITLE DEFAULTS AND FORCED FLAGS\n  // MKVPROPEDIT SUBTITLE TRACK NUMBERING STARTS AT 1.\n  if (!subtitleCorrect) {\n    subtitles.forEach((s, i) => {\n      const isForcedTarget = isEnglishSignsSongs(s);\n      const isDefaultTarget = s === selectedSubtitle;\n\n      if (isForcedTarget) {\n        outputArgs.push(\n          `--edit track:s${i + 1} --set flag-default=0 --set flag-forced=1`\n        );\n      } else if (selectedSubtitle && isDefaultTarget) {\n        outputArgs.push(\n          `--edit track:s${i + 1} --set flag-default=1`\n        );\n      } else if (selectedSubtitle || hasFlag(s, \"default\")) {\n        outputArgs.push(\n          `--edit track:s${i + 1} --set flag-default=0`\n        );\n      }\n    });\n  }\n\n  const variables = {\n    ...args.variables,\n    user: {\n      ...(args.variables?.user || {}),\n      trackDispositionArgs: outputArgs.join(\" \")\n    }\n  };\n\n  return {\n    outputFileObj: args.inputFileObj,\n    outputNumber: 2,\n    infoLog: [\n      selectedAudio\n        ? `Preferred audio: ${getLanguage(selectedAudio)}`\n        : \"No eligible audio\",\n      selectedSubtitle\n        ? `Default subtitle: ${getTitle(selectedSubtitle) || \"English\"}`\n        : \"No eligible English subtitle\",\n      `Signs/Songs tracks marked forced: ${forcedTracks.length}`,\n      `MKVPropEdit operations: ${outputArgs.length}`\n    ].join(\" | \"),\n    variables: variables\n  };\n};\n"
+      },
+      "fpEnabled": true,
+      "id": "9zihq0l80",
+      "position": {
+        "x": 1476,
+        "y": 504
+      }
+    },
+    {
+      "name": "Check Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedCheck",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "6UbVf3O91",
+      "position": {
+        "x": 1500,
+        "y": 456
+      },
+      "inputsDB": {
+        "checkType": "fileName"
+      }
+    },
+    {
+      "name": "Replace Original File",
+      "sourceRepo": "Community",
+      "pluginName": "replaceOriginalFile",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "Bjg4LbRUu",
+      "position": {
+        "x": 1464,
+        "y": 696
+      }
+    },
+    {
+      "name": "Add To Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedAdd",
+      "version": "1.0.0",
+      "inputsDB": {
+        "checkType": "fileName",
+        "fileToAdd": "workingFile"
+      },
+      "fpEnabled": true,
+      "id": "NpSJJtQsq",
+      "position": {
+        "x": 1464,
+        "y": 732
+      }
+    },
+    {
+      "name": "Require Review",
+      "sourceRepo": "Community",
+      "pluginName": "requireReview",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "DJU6G3KYw",
+      "position": {
+        "x": 1464,
+        "y": 660
+      }
+    },
+    {
+      "name": "Add To Skiplist",
+      "sourceRepo": "Community",
+      "pluginName": "processedAdd",
+      "version": "1.0.0",
+      "inputsDB": {
+        "checkType": "fileName",
+        "fileToAdd": "workingFile"
+      },
+      "fpEnabled": true,
+      "id": "3dmroFJTO",
+      "position": {
+        "x": 1260,
+        "y": 624
+      }
+    },
+    {
+      "name": "Run CLI",
+      "sourceRepo": "Community",
+      "pluginName": "runCli",
+      "version": "1.0.0",
+      "inputsDB": {
+        "userCli": "mkvpropedit",
+        "cliArguments": "\"{{{args.inputFileObj._id}}}\" {{{args.variables.user.trackDispositionArgs}}}",
+        "outputFileBecomesWorkingFile": "false",
+        "doesCommandCreateOutputFile": "false"
+      },
+      "fpEnabled": true,
+      "id": "mGCyysyHh",
+      "position": {
+        "x": 1464,
+        "y": 624
+      }
+    },
+    {
+      "name": "Copy to Working Directory",
+      "sourceRepo": "Community",
+      "pluginName": "copyToWorkDirectory",
+      "version": "1.0.0",
+      "fpEnabled": true,
+      "id": "OKCtiTfzP",
+      "position": {
+        "x": 1464,
+        "y": 588
+      }
+    }
+  ],
+  "flowEdges": [
+    {
+      "source": "3jbwH_mdg",
+      "sourceHandle": "1",
+      "target": "6UbVf3O91",
+      "targetHandle": null,
+      "id": "nEUnlx2hm"
+    },
+    {
+      "source": "6UbVf3O91",
+      "sourceHandle": "1",
+      "target": "9zihq0l80",
+      "targetHandle": null,
+      "id": "BR49VeINu"
+    },
+    {
+      "source": "9zihq0l80",
+      "sourceHandle": "1",
+      "target": "3dmroFJTO",
+      "targetHandle": null,
+      "id": "lOEXC8XQa"
+    },
+    {
+      "source": "Bjg4LbRUu",
+      "sourceHandle": "1",
+      "target": "NpSJJtQsq",
+      "targetHandle": null,
+      "id": "HpfdkvAKM"
+    },
+    {
+      "source": "mGCyysyHh",
+      "sourceHandle": "1",
+      "target": "DJU6G3KYw",
+      "targetHandle": null,
+      "id": "WukalizrW"
+    },
+    {
+      "source": "DJU6G3KYw",
+      "sourceHandle": "1",
+      "target": "Bjg4LbRUu",
+      "targetHandle": null,
+      "id": "dsG64NlUC"
+    },
+    {
+      "source": "OKCtiTfzP",
+      "sourceHandle": "1",
+      "target": "mGCyysyHh",
+      "targetHandle": null,
+      "id": "WgiGZVYEU"
+    },
+    {
+      "source": "9zihq0l80",
+      "sourceHandle": "2",
+      "target": "OKCtiTfzP",
+      "targetHandle": null,
+      "id": "O7BeafNjl"
+    }
+  ]
+}

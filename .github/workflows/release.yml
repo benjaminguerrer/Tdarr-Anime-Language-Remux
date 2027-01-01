@@ -23,6 +23,9 @@ jobs:
           cp "TdarrAnimeLanguageRemuxFlowDrafting-OldMethod.txt" \
              "TdarrAnimeLanguageRemuxFlow-OldMethod-v1.3.1.txt"
 
+          cp "TdarrAnimeLanguageRemuxFlowDrafting-Mkvpropedit-Turbo.txt" \
+             "TdarrAnimeLanguageRemuxFlow-MkvPropEdit-Turbo-${VERSION}.txt"
+
           cp "TdarrAnimeLanguageRemuxFlowDrafting-Mkvpropedit-Fast.txt" \
              "TdarrAnimeLanguageRemuxFlow-MkvPropEdit-Fast-${VERSION}.txt"
 
